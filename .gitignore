@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+
+# Kaiwu local signatures / license artifacts
+.kaiwu.sign
+license.dat
+
+# Training and evaluation outputs
+train/
+dev/
+ckpt/
+test_log/
+logs/
+*.log
+
+# Model checkpoints and packaged backups
+*.pkl
+*.pt
+*.pth
+*.ckpt
+*.zip
+
+# Local runtime/editor files
+.env
+*.local
+.vscode/
+.idea/
+
+# OS files
+Thumbs.db
+.DS_Store
+
