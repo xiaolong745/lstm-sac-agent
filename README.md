@@ -1,83 +1,81 @@
-# Gorge Chase LSTM-SAC Agent
+# 峡谷追猎 LSTM-SAC 智能体
 
-This repository contains the final competition agent used for Tencent Kaiwu Gorge Chase. The submitted version reached **rank 25 in the preliminary round**.
+本仓库是腾讯开悟“峡谷追猎”比赛的强化学习智能体实现。最终提交版本在初赛取得 **第 25 名**。
 
-The project started from the official PPO example, then evolved through several experiment lines into a recurrent discrete SAC agent with explicit map memory, tactical flash handling, and reward shaping for high-pressure treasure collection.
+项目从官方 PPO 示例起步，经过 PPO 改造、离散 SAC、显式地图记忆、LSTM 时序建模、局部战术门控和高压抢箱 reward shaping，最终形成了一版面向追逃场景的 LSTM-SAC 智能体。
 
-## Highlights
+## 项目亮点
 
-- **Algorithm path**: official PPO baseline -> discrete SAC -> SAC with explicit memory -> recurrent LSTM-SAC.
-- **Model design**: multi-branch MLP encoders for heterogeneous features, followed by LSTM sequence modeling.
-- **Task strategy**: shift from pure survival to high-pressure treasure conversion after the official config became more aggressive.
-- **Tactical handling**: flash planning, dead-end escape checks, backtracking, post-flash follow-up, and anti-oscillation safeguards.
-- **Training workflow**: local Kaiwu training, checkpoint comparison, replay-based diagnosis, and monitor-driven failure analysis.
+- **算法演进**：官方 PPO 示例 -> 离散 SAC -> SAC + 显式记忆 -> LSTM-SAC。
+- **模型结构**：多分支 MLP 编码不同语义特征，再接 LSTM 建模短期局势。
+- **任务策略**：从“尽量活久”转向“在高压追逃中尽快把安全窗口转成宝箱和分数”。
+- **局部战术**：实现闪现规划、死胡同逃生、回撤、闪后续步和反绕圈等策略模块。
+- **工程流程**：包含本地训练、checkpoint 对比、replay 诊断、训练监控和低分局分析。
 
-## Final Agent Design
+## 最终方案
 
-The final version can be summarized as:
+最终版本可以概括为：
 
-> LSTM-SAC + explicit memory + local tactical gating for high-pressure treasure collection.
+> LSTM-SAC + 显式记忆 + 局部战术门控的高压抢箱策略。
 
-SAC learns the action preference distribution. The LSTM models short-term pursuit context. Explicit memory tracks discovered cells, revisits, resources, frontier hints, and risk summaries. Local tactical gates handle cases that are difficult to learn reliably from reward alone, such as bad flash landings, dead-end pressure, route-history retreat, and post-flash continuation.
+其中，SAC 负责学习整体动作偏好，LSTM 负责建模最近一段追逃局势，显式记忆负责记录地图探索和资源线索，局部战术门控负责处理死胡同、闪现、回撤、卡步等高风险边界。
 
-## Development Stages
+这不是一个纯规则 agent，也不是一个完全放任模型自己学的纯 RL agent。规则更多承担 guardrail 的作用，用来兜住 reward 很难稳定教会的失败场景；主线行为仍然交给 SAC/LSTM 策略学习。
 
-### 1. PPO environment exploration
+## 开发阶段
 
-The first stage used the official PPO example to understand the environment protocol, observation fields, action mapping, reward flow, local training, and evaluation workflow.
+### 1. PPO 摸清环境
 
-Early changes focused on basic reward shaping, monster avoidance, treasure approach, anti-stall behavior, and flash usage. The result was useful for learning the environment, but the score ceiling was limited.
+最早从官方 PPO 示例开始，主要目标是理解环境协议、观测字段、动作映射、奖励回传、本地训练和评估流程。
 
-### 2. Discrete SAC baseline
+这一阶段尝试了基础 reward、简单避怪、靠近宝箱、反卡墙和闪现使用。效果只能算一般，但帮助我们摸清了峡谷追猎里的固定难点：窄路、死胡同、口袋地形、开局堵门、宝箱诱饵。
 
-The second stage moved the main policy to discrete SAC. This improved sample reuse and made it easier to learn preferences over the 16-action space, including movement and flash actions.
+### 2. 迁移到离散 SAC
 
-This stage showed that Gorge Chase is not a single-frame decision problem. The same position can mean different things depending on recent movement, monster pressure, retreat history, and local topology.
+第二阶段将主策略迁移到离散 SAC。相比 PPO，SAC 能更充分利用 replay buffer 中的历史经验，也更适合在 16 个离散动作里学习移动、回撤、追箱和闪现之间的偏好。
 
-### 3. SAC with explicit memory
+这一阶段也暴露出单帧 MLP 的上限：同一个位置是否危险，往往取决于前几步的移动、怪物逼近趋势和局部拓扑结构。
 
-The third stage added explicit single-episode memory: discovered cells, revisit pressure, remembered treasures and buffs, reachable frontier routing, and loop-survival hints.
+### 3. SAC + 显式记忆
 
-This made the agent more stable on simpler topologies and improved exploration depth, but complex weak maps still exposed problems around dead ends, narrow paths, spawn pockets, and monster gate pressure.
+第三阶段加入显式单局记忆，包括已探索区域、重复访问压力、记忆宝箱、记忆 buff、frontier 路由和 loop-survival 信号。
 
-### 4. Recurrent SAC and tactical experiments
+这让模型开始具备一定地图意识，在拓扑简单的地图上能减少无意义绕圈，也能更稳定地展开探索。但复杂地图、弱图、出生点差和怪物堵门仍然很难处理。
 
-The fourth stage introduced recurrent training with fixed-length sequence windows and an LSTM backbone. This helped the agent reason over short pursuit histories, flash follow-up, route commitments, and repeated retreat attempts.
+### 4. LSTM-SAC 与局部战术链
 
-At the same time, several tactical branches were explored, especially flash geometry, dead-end escape, backtracking, and local commit logic. These ideas improved some failure cases, but also showed that over-complicated rule chains can hijack the main policy.
+第四阶段引入 LSTM，把训练样本从单步 transition 改成短序列窗口。模型开始能够利用最近一段追逃历史，处理连续压力、回撤、闪现后续步和路线承诺。
 
-### 5. High-pressure treasure conversion
+同时，我们尝试了多种局部战术模块，包括 flash planner、dead-end escape、backtrack、post-flash follow 和 anti-oscillation。这些模块能救一些危险局，但也带来新问题：如果阈值过激，局部战术链会过早接管主策略，导致错过宝箱或进入保守低分局。
 
-After the official environment config became more aggressive, the objective shifted. Long survival was no longer enough: one treasure is worth 100 points, roughly equivalent to 66.7 steps.
+### 5. 高压配置下的抢箱优化
 
-The final training phase focused on reducing low-score episodes instead of only raising the best-case ceiling. The main failure modes were early collapse, surviving without converting treasures, premature local tactical takeover, and flash actions being judged useful but not actually available.
+官方配置变高压后，目标从单纯延长生存时间转向提高宝箱转化效率。一个宝箱 100 分，大约等价于 66.7 步，因此多拿一个箱子往往比多活几十步更重要。
 
-## Key Lessons
+后期优化重点从“继续拔高高分局”转为“减少低分失败局”。我们通过日志和 replay 分析发现，低分局主要来自早死、少箱、局部战术链过早接管、压力态下放弃近处宝箱，以及 planner 判断该闪但动作空间没有真正放出闪现。
 
-- PPO was effective for learning the environment, but SAC became a better fit for sample reuse and action preference learning.
-- Explicit memory helped with exploration and map structure, but it was not enough for short-term pursuit dynamics.
-- LSTM improved sequence understanding, especially under monster pressure and after flash actions.
-- Local tactical rules are useful as guardrails, but too many hard gates can override the learned policy.
-- In the high-pressure setting, reducing low-score failures was more valuable than only chasing higher peak scores.
+最终补丁围绕“抬地板”展开：放宽压力态下的近距离宝箱窗口，软化非 commit 状态下的闪现屏蔽，并收紧局部战术接管条件。
 
-## Repository Notes
+## 目录说明
 
-The Kaiwu official local client expects the runnable code package under `code/`. Root-level mirrors are kept for development convenience.
+- `code/agent_diy/`：最终 DIY LSTM-SAC agent。
+- `code/agent_ppo/`：PPO baseline 和兼容代码。
+- `code/conf/`：开悟运行配置。
+- `scripts/`：本地 replay、checkpoint 准备和诊断脚本。
+- `docs/`：赛后复盘、项目总结和简历素材。
 
-Important directories:
+训练日志、模型 checkpoint、replay 产物、本地签名文件不会提交到仓库，详见 `.gitignore`。
 
-- `code/agent_diy/`: final DIY LSTM-SAC agent.
-- `code/agent_ppo/`: PPO baseline and compatibility code.
-- `code/conf/`: Kaiwu runtime configuration.
-- `scripts/`: helper scripts used during local development and replay diagnosis.
-- `docs/`: project writeups and postmortem notes.
+公开配置默认关闭 checkpoint 预加载，因为训练得到的 `.pkl` 模型文件没有放入仓库。如果需要从本地 checkpoint 续训，可以把 `model.ckpt-<step>.pkl` 放到 `code/agent_diy/ckpt/`，并修改 `code/conf/configure_app.toml`。
 
-Training outputs, checkpoints, logs, battle artifacts, and local signature files should not be committed to GitHub. See `.gitignore`.
+## 比赛结果
 
-The public config disables checkpoint preloading by default because trained `.pkl` files are not included in this repository. To continue from a local checkpoint, place `model.ckpt-<step>.pkl` under `code/agent_diy/ckpt/` and update `code/conf/configure_app.toml`.
+- 比赛：腾讯开悟“峡谷追猎”
+- 初赛排名：**第 25 名**
+- 实验表现：本地验证中出现多次 1500+ 高分局，峰值可突破 1600。
 
-## Result
+## 经验总结
 
-- Competition: Tencent Kaiwu Gorge Chase
-- Preliminary result: **rank 25**
-- Best behavior observed during experiments: stable 1000+ average windows, multiple 1500+ high-score episodes, and 1600+ peak episodes in local validation.
+这次最大的经验是：在追逃类强化学习任务里，规则先验不能越多越好。
+
+规则适合作为 guardrail，帮助模型避开明显失败边界；但如果局部战术链太重，就会抢走主策略的决策权。最终更有效的方案是：让模型学习主线策略，用记忆补足上下文，用局部规则兜住少数高风险边界。
